@@ -46,5 +46,7 @@ CREATE TABLE IF NOT EXISTS tx (
 );
 CREATE INDEX IF NOT EXISTS idx_tx_time ON tx(booth_id, created_at DESC);
 `);
+// kolom "toko" (pengelompokan booth per toko); booth lama tetap tanpa toko
+if (!db.prepare("PRAGMA table_info(booths)").all().some((c) => c.name === "shop")) db.exec("ALTER TABLE booths ADD COLUMN shop TEXT");
 
 module.exports = db;

@@ -104,7 +104,7 @@ setInterval(() => { for (const r of sse) { try { r.write(": ping\n\n"); } catch 
 function boothView(b) {
   const online = !!b.last_seen_at && now() - b.last_seen_at < ONLINE_MS;
   return {
-    id: b.id, name: b.name, online, lastSeenAt: b.last_seen_at, createdAt: b.created_at, version: b.version,
+    id: b.id, name: b.name, shop: b.shop || "", online, lastSeenAt: b.last_seen_at, createdAt: b.created_at, version: b.version,
     ui: parse(b.ui, {}), today: parse(b.today, { count: 0, revenue: 0 }), info: parse(b.info, {}),
     pending: db.prepare("SELECT COUNT(*) n FROM commands WHERE booth_id=? AND status IN ('pending','sent')").get(b.id).n,
   };
@@ -113,7 +113,7 @@ const getBooth = (id) => db.prepare("SELECT * FROM booths WHERE id=?").get(Numbe
 
 app.get("/api/spec", admin, (req, res) => res.json({ sections: spec.SECTIONS }));
 app.get("/api/booths", admin, (req, res) => {
-  const list = db.prepare("SELECT * FROM booths ORDER BY name COLLATE NOCASE").all().map(boothView);
+  const list = db.prepare("SELECT * FROM booths ORDER BY COALESCE(shop, '') COLLATE NOCASE, name COLLATE NOCASE").all().map(boothView);
   const total = list.reduce((a, b) => ({ count: a.count + (b.today.count || 0), revenue: a.revenue + (b.today.revenue || 0) }), { count: 0, revenue: 0 });
   res.json({ booths: list, total, online: list.filter((b) => b.online).length });
 });
@@ -126,15 +126,20 @@ function newToken() { return "rb_" + crypto.randomBytes(24).toString("hex"); }
 app.post("/api/booths", admin, sameOrigin, (req, res) => {
   const name = String(req.body?.name ?? "").trim().slice(0, 60);
   if (!name) return res.status(400).json({ error: "Nama booth wajib diisi." });
+  const shop = String(req.body?.shop ?? "").trim().slice(0, 60);
   const token = newToken();
-  const r = db.prepare("INSERT INTO booths (name, token_hash, created_at) VALUES (?,?,?)").run(name, sha(token), now());
+  const r = db.prepare("INSERT INTO booths (name, shop, token_hash, created_at) VALUES (?,?,?,?)").run(name, shop || null, sha(token), now());
   emit(Number(r.lastInsertRowid), "booth");
-  res.json({ id: Number(r.lastInsertRowid), name, token }); // token hanya ditampilkan SEKALI
+  res.json({ id: Number(r.lastInsertRowid), name, shop, token }); // token hanya ditampilkan SEKALI
 });
 app.patch("/api/booths/:id", admin, sameOrigin, (req, res) => {
+  const hasName = req.body?.name !== undefined, hasShop = req.body?.shop !== undefined;
   const name = String(req.body?.name ?? "").trim().slice(0, 60);
-  if (!name) return res.status(400).json({ error: "Nama booth wajib diisi." });
-  const r = db.prepare("UPDATE booths SET name=? WHERE id=?").run(name, Number(req.params.id));
+  if (!hasName && !hasShop) return res.status(400).json({ error: "Tidak ada yang diubah." });
+  if (hasName && !name) return res.status(400).json({ error: "Nama booth wajib diisi." });
+  const b0 = getBooth(req.params.id); if (!b0) return res.status(404).json({ error: "Booth tidak ditemukan." });
+  const shop = hasShop ? String(req.body.shop ?? "").trim().slice(0, 60) : (b0.shop || "");
+  const r = db.prepare("UPDATE booths SET name=?, shop=? WHERE id=?").run(hasName ? name : b0.name, shop || null, Number(req.params.id));
   if (!r.changes) return res.status(404).json({ error: "Booth tidak ditemukan." });
   emit(Number(req.params.id), "booth"); res.json({ ok: true });
 });

@@ -155,3 +155,5 @@ input[type=color]{width:46px;height:34px;border:1px solid var(--line2);border-ra
 .fld.off .pbox,.fld.off .steps{pointer-events:none}
 .pbox.dim .pgrid{opacity:.55}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:640px){.grid2{grid-template-columns:1fr}}
+
+.shopgrp{margin-top:20px}.shophd{align-items:baseline;gap:12px;margin-bottom:10px;flex-wrap:wrap}.btn.danger{color:#b00020;border-color:#e3b5bd}

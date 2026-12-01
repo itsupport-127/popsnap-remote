@@ -57,18 +57,28 @@ async function loadList() {
 }
 function renderList() {
   document.getElementById("bar")?.classList.remove("show");
-  const cards = S.booths.map((b) => `<a class="card booth" href="#/booth/${b.id}">
+  const card = (b) => `<a class="card booth" href="#/booth/${b.id}">
       <div class="nm"><span class="dot ${b.online ? "on" : ""}"></span>${esc(b.name)} ${lockChip(b)}</div>
       <div class="kv"><span class="mut">Status</span><b>${esc(screenLabel(b))}</b></div>
       <div class="kv"><span class="mut">Hari ini</span><span>${b.today.count || 0} transaksi · <b>${rp(b.today.revenue)}</b></span></div>
-      <div class="kv"><span class="mut">Terakhir aktif</span><span data-ts="${b.lastSeenAt || ""}">${ago(b.lastSeenAt)}</span></div></a>`).join("");
+      <div class="kv"><span class="mut">Terakhir aktif</span><span data-ts="${b.lastSeenAt || ""}">${ago(b.lastSeenAt)}</span></div></a>`;
+  // Kelompok per toko: booth tanpa toko ditaruh di akhir ("Tanpa toko"); satu toko saja & tanpa nama = tampilan datar seperti dulu.
+  const groups = new Map();
+  for (const b of S.booths) { const k = b.shop || ""; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(b); }
+  const keys = [...groups.keys()].sort((a, c) => (a === "") - (c === "") || a.localeCompare(c, "id", { sensitivity: "base" }));
+  const flat = keys.length === 1 && keys[0] === "";
+  const cards = flat ? `<div class="grid">${S.booths.map(card).join("")}</div>` : keys.map((k) => {
+    const list = groups.get(k), on = list.filter((b) => b.online).length;
+    const cnt = list.reduce((a, b) => a + (b.today.count || 0), 0), rev = list.reduce((a, b) => a + (b.today.revenue || 0), 0);
+    return `<div class="shopgrp"><div class="row shophd"><h2 style="margin:0">${esc(k || "Tanpa toko")}</h2><span class="mut small">${list.length} booth · ${on} online · ${cnt} transaksi · <b>${rp(rev)}</b> hari ini</span></div><div class="grid">${list.map(card).join("")}</div></div>`;
+  }).join("");
   $app.innerHTML = shell(`
     <div class="row" style="margin-top:18px"><h1 style="margin:0">Semua booth</h1><div class="sp"></div><button class="btn pri" data-act="add">+ Tambah booth</button></div>
     <div class="stats">
       <div class="card stat"><span class="mut small">Booth online</span><b>${S.online} / ${S.booths.length}</b></div>
       <div class="card stat"><span class="mut small">Transaksi hari ini</span><b>${S.total.count}</b></div>
       <div class="card stat"><span class="mut small">Pendapatan hari ini</span><b>${rp(S.total.revenue)}</b></div></div>
-    ${S.booths.length ? `<div class="grid">${cards}</div>` : `<div class="card empty">Belum ada booth. Klik <b>+ Tambah booth</b>, lalu tempel alamat dan token-nya di app photobox (Pengaturan → Remote).</div>`}`);
+    ${S.booths.length ? cards : `<div class="card empty">Belum ada booth. Klik <b>+ Tambah booth</b>, lalu tempel alamat dan token-nya di app photobox (Pengaturan → Remote).</div>`}`);
 }
 
 // ---------- detail booth ----------
@@ -76,7 +86,7 @@ async function loadBooth(id) { S.booth = await api("/api/booths/" + id); }
 function hdrHtml(b) {
   const l = b.ui?.locked;
   return `<div class="row" style="margin-top:18px"><a href="#/" class="btn sm" style="color:inherit">← Semua</a><h1 style="margin:0 0 0 4px"><span class="dot ${b.online ? "on" : ""}" style="display:inline-block;margin-right:8px"></span>${esc(b.name)}</h1>
-    ${lockChip(b)}<div class="sp"></div><button class="btn sm" data-act="rename">Ganti nama</button></div>
+    ${lockChip(b)}<div class="sp"></div><button class="btn sm" data-act="rename">Ganti nama</button><button class="btn sm" data-act="shop">${b.shop ? "Toko: " + esc(b.shop) : "Atur toko"}</button><button class="btn sm danger" data-act="del">Hapus</button></div>
     <div class="row mut small" style="margin-top:6px"><span>${b.online ? "Online" : "Offline"} · ${esc(screenLabel(b))}</span><span>·</span><span>aktif <span data-ts="${b.lastSeenAt || ""}">${ago(b.lastSeenAt)}</span></span>${b.version ? `<span>· app v${esc(b.version)}</span>` : ""}
     ${b.ui?.shots != null && b.online && b.ui.screen === "PHOTO_SESSION" ? `<span>· ${esc(b.ui.shots)} foto terambil</span>` : ""}${l === "on" && b.ui?.lockMessage ? `<span>· pesan: “${esc(b.ui.lockMessage)}”</span>` : ""}</div>`;
 }
@@ -520,14 +530,16 @@ function csv() {
 // ---------- modal ----------
 function modal(html) { closeModal(); const d = document.createElement("div"); d.className = "modal"; d.id = "modal"; d.innerHTML = `<div class="box">${html}</div>`; d.addEventListener("mousedown", (e) => { if (e.target === d) closeModal(); }); document.body.appendChild(d); d.querySelector("input")?.focus(); }
 function closeModal() { document.getElementById("modal")?.remove(); }
+const shopNames = () => [...new Set(S.booths.map((b) => b.shop).filter(Boolean))].sort((a, c) => a.localeCompare(c, "id", { sensitivity: "base" }));
 function addBoothModal() {
-  modal(`<h2>Tambah booth</h2><label class="small mut">Nama booth (mis. nama studio)</label><input type="text" id="nb" maxlength="60" style="width:100%;margin:6px 0 14px" placeholder="Studio 1990">
+  modal(`<h2>Tambah booth</h2><label class="small mut">Nama booth (mis. nama studio)</label><input type="text" id="nb" maxlength="60" style="width:100%;margin:6px 0 10px" placeholder="Studio 1990">
+    <label class="small mut">Toko (opsional, untuk dikelompokkan)</label><input type="text" id="nshop" list="shoplist" maxlength="60" style="width:100%;margin:6px 0 14px" placeholder="mis. Cabang Bandung"><datalist id="shoplist">${shopNames().map((s) => `<option value="${esc(s)}">`).join("")}</datalist>
     <div class="row" style="justify-content:flex-end"><button class="btn" data-act="close">Batal</button><button class="btn pri" data-act="add-go">Buat</button></div>`);
 }
 async function createBooth() {
   const name = document.getElementById("nb")?.value.trim(); if (!name) return toast("Isi nama booth dulu.", "bad");
   try {
-    const r = await api("/api/booths", { method: "POST", body: { name } });
+    const r = await api("/api/booths", { method: "POST", body: { name, shop: document.getElementById("nshop")?.value.trim() || "" } });
     modal(`<h2>Booth “${esc(r.name)}” dibuat</h2><div class="banner warn">Token hanya tampil sekali. Salin sekarang.</div>
       <div class="small mut">Alamat server</div><code class="tok">${esc(location.origin)}</code>
       <div class="small mut">Token booth</div><code class="tok">${esc(r.token)}</code>
@@ -557,6 +569,13 @@ document.addEventListener("click", async (e) => {
     else if (act.startsWith("pr-")) { el.disabled = true; try { await priceAct(act); } finally { el.disabled = false; } }
     else if (act === "test-start" || act === "test-last") await testAct(act);
     else if (act === "rename") { const n = prompt("Nama baru booth:", b.name); if (n && n.trim()) { await api("/api/booths/" + b.id, { method: "PATCH", body: { name: n.trim() } }); await loadBooth(b.id); refreshHdr(); toast("Nama diganti.", "ok"); } }
+    else if (act === "shop") { const n = prompt("Nama toko untuk booth ini (kosongkan = tanpa toko):", b.shop || ""); if (n !== null) { await api("/api/booths/" + b.id, { method: "PATCH", body: { shop: n.trim() } }); await loadBooth(b.id); await loadList(); refreshHdr(); toast("Toko diperbarui.", "ok"); } }
+    else if (act === "del") {
+      const typed = prompt(`HAPUS booth "${b.name}" dari Remote?\n\nRiwayat transaksi dan perintah booth ini di Remote ikut terhapus. Aplikasi photobox-nya sendiri tidak terhapus, tapi tidak bisa lagi dikendalikan dari sini (token dicabut).\n\nKetik nama booth untuk melanjutkan:`);
+      if (typed === null) return;
+      if (typed.trim() !== b.name) return toast("Nama tidak cocok, tidak jadi dihapus.", "bad");
+      await api("/api/booths/" + b.id, { method: "DELETE" }); S.booth = null; await loadList(); location.hash = "#/"; toast("Booth dihapus.", "ok");
+    }
     else if (act === "save") saveSettings();
     else if (act === "save-go") await sendSettings();
     else if (act === "discard") { S.dirty = {}; renderTab(); updateBar(); }
