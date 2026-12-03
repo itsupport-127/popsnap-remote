@@ -60,7 +60,7 @@ function renderList() {
   const card = (b) => `<a class="card booth" href="#/booth/${b.id}">
       <div class="nm"><span class="dot ${b.online ? "on" : ""}"></span>${esc(b.name)} ${lockChip(b)}</div>
       <div class="kv"><span class="mut">Status</span><b>${esc(screenLabel(b))}</b></div>
-      <div class="kv"><span class="mut">Hari ini</span><span>${b.today.count || 0} transaksi · <b>${rp(b.today.revenue)}</b></span></div>
+      <div class="kv"><span class="mut">Hari ini</span><span>${b.today.count || 0} transaksi · <b>${rp(b.today.revenue)}</b></span></div>${b.today.printCopies ? `<div class="kv"><span class="mut">Dari cetak</span><span>${b.today.printCopies}× · ${rp(b.today.printRevenue)}</span></div>` : ""}
       <div class="kv"><span class="mut">Terakhir aktif</span><span data-ts="${b.lastSeenAt || ""}">${ago(b.lastSeenAt)}</span></div></a>`;
   // Kelompok per toko: booth tanpa toko ditaruh di akhir ("Tanpa toko"); satu toko saja & tanpa nama = tampilan datar seperti dulu.
   const groups = new Map();
@@ -509,10 +509,10 @@ async function renderTx(reset) {
     <select id="txs"><option value="">Semua status</option>${["paid", "pending", "failed", "expired"].map((s) => `<option value="${s}" ${Q.status === s ? "selected" : ""}>${s}</option>`).join("")}</select>
     <input type="search" id="txq" placeholder="Cari no. transaksi / template / voucher" value="${esc(Q.q)}" style="flex:1;min-width:180px">
     <label class="small"><input type="checkbox" id="txt" ${Q.hideTest ? "checked" : ""}> sembunyikan TEST</label><button class="btn sm" data-act="csv">Unduh CSV</button></div>
-    <div class="stats" style="margin-top:0"><div class="card stat"><span class="mut small">Transaksi lunas</span><b>${d.paid}</b></div><div class="card stat"><span class="mut small">Pendapatan (lunas, non-TEST)</span><b>${rp(d.revenue)}</b></div><div class="card stat"><span class="mut small">Semua baris</span><b>${d.total}</b></div></div>
+    <div class="stats" style="margin-top:0"><div class="card stat"><span class="mut small">Transaksi lunas</span><b>${d.paid}</b></div><div class="card stat"><span class="mut small">Pendapatan (lunas, non-TEST)</span><b>${rp(d.revenue)}</b></div><div class="card stat"><span class="mut small">Dari sesi</span><b>${rp(d.print?.sessions_revenue)}</b></div><div class="card stat"><span class="mut small">Dari cetak</span><b>${rp(d.print?.revenue)}</b><span class="small mut">${d.print?.copies || 0} kopi</span></div>${d.test?.count ? `<div class="card stat"><span class="mut small">TEST (tidak dihitung)</span><b>${rp(d.test.revenue)}</b><span class="small mut">${d.test.count} trx · sesi ${rp(d.test.sessions_revenue)} + cetak ${rp(d.test.print_revenue)} (${d.test.print_copies} kopi)</span></div>` : ""}<div class="card stat"><span class="mut small">Semua baris</span><b>${d.total}</b></div></div>
     <div class="card scroll">${d.rows.length ? `<table><thead><tr><th>Waktu</th><th>No. transaksi</th><th>Mode</th><th>Template / paket</th><th>Metode</th><th class="r">Nominal</th><th>Status</th></tr></thead><tbody>${d.rows.map((r) => `<tr>
       <td class="small">${fmtDT(r.paid_at || r.created_at)}</td><td class="mono">${esc(r.order_no)}${r.is_test ? ` <span class="chip warn">TEST</span>` : ""}</td>
-      <td>${r.mode === "addprint" ? `<span class="chip warn">Add Print</span>` : esc(MODE[r.mode] || r.mode || "Foto")}</td><td>${esc(r.template_name || "-")}${r.category ? `<div class="small mut">${esc(r.category)}</div>` : ""}</td>
+      <td>${r.mode === "addprint" ? `<span class="chip warn">Add Print</span>` : esc(MODE[r.mode] || r.mode || "Foto")}</td><td>${esc(r.template_name || "-")}${r.category ? `<div class="small mut">${esc(r.category)}</div>` : ""}${r.print_copies > 0 ? `<div class="small mut">${r.print_amount < r.amount ? `Sesi ${rp(r.amount - r.print_amount)} + ` : ""}Cetak ${r.print_copies}× ${rp(r.print_amount)}</div>` : ""}</td>
       <td>${esc(r.method || "-")}${r.voucher_code ? `<div class="small mut mono">${esc(r.voucher_code)}</div>` : ""}</td><td class="r">${r.amount ? rp(r.amount) : "-"}</td>
       <td><span class="chip ${r.status === "paid" ? "ok" : r.status === "pending" ? "warn" : "bad"}">${esc(r.status)}</span></td></tr>`).join("")}</tbody></table>` : `<div class="empty">Tidak ada transaksi pada filter ini.</div>`}</div>
     ${d.rows.length < d.total ? `<div style="text-align:center;margin-top:12px"><button class="btn" data-act="more">Muat lebih banyak</button></div>` : ""}
@@ -521,8 +521,8 @@ async function renderTx(reset) {
 }
 function csv() {
   const rows = S.tx?.rows || []; const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const head = ["waktu", "no_transaksi", "mode", "template", "metode", "voucher", "nominal", "status", "test"];
-  const body = rows.map((r) => [r.paid_at || r.created_at, r.order_no, r.mode, r.template_name, r.method, r.voucher_code, r.amount, r.status, r.is_test ? "ya" : ""].map(q).join(","));
+  const head = ["waktu", "no_transaksi", "mode", "template", "metode", "voucher", "nominal", "sesi", "cetak_kopi", "cetak_nominal", "status", "test"];
+  const body = rows.map((r) => [r.paid_at || r.created_at, r.order_no, r.mode, r.template_name, r.method, r.voucher_code, r.amount, (r.amount || 0) - (r.print_amount || 0), r.print_copies || 0, r.print_amount || 0, r.status, r.is_test ? "ya" : ""].map(q).join(","));
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + [head.join(","), ...body].join("\n")], { type: "text/csv" }));
   a.download = `transaksi-${S.booth.name.replace(/\W+/g, "_")}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }

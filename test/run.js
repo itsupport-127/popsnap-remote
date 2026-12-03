@@ -111,6 +111,19 @@ const ok = (name) => console.log("  ✓ " + name) || n++;
   await A("/api/agent/hello", { method: "POST", body: { ui: {}, tx: [{ order_no: "PB-A-0005", amount: 35000, status: "paid", created_at: t0, paid_at: t0, updated_at: t0 }] } });
   tx = (await call(`/api/booths/${id}/tx?status=paid&test=hide`)).d; assert.strictEqual(tx.total, 4); ok("transaksi: upsert memperbarui status");
   assert.strictEqual((await call(`/api/booths/${id}/tx?from=${encodeURIComponent("2999-01-01T00:00:00Z")}`)).d.total, 0); ok("transaksi: filter tanggal");
+  // rincian cetak: bagian cetak dari total, TEST dipisah, nilai ngawur dibatasi, booth lama (tanpa field) = 0
+  await A("/api/agent/hello", { method: "POST", body: { ui: {}, tx: [
+    { order_no: "PB-A-0101", amount: 45000, print_copies: 2, print_amount: 20000, status: "paid", created_at: t0, paid_at: t0, updated_at: t0 },
+    { order_no: "PB-A-0102", amount: 10000, mode: "addprint", print_copies: 1, print_amount: 10000, status: "paid", created_at: t0, paid_at: t0, updated_at: t0 },
+    { order_no: "PB-A-0103", amount: 30000, print_copies: 3, print_amount: 20000, is_test: true, status: "paid", created_at: t0, paid_at: t0, updated_at: t0 },
+    { order_no: "PB-A-0104", amount: 5000, print_copies: 1, print_amount: 999999, status: "paid", created_at: t0, paid_at: t0, updated_at: t0 },
+  ] } });
+  tx = (await call(`/api/booths/${id}/tx?status=paid`)).d;
+  assert.strictEqual(tx.print.copies, 4); assert.strictEqual(tx.print.revenue, 35000); // 20000 + 10000 + 5000 (dibatasi total)
+  assert.strictEqual(tx.test.count, 2); assert.strictEqual(tx.test.print_revenue, 20000); assert.strictEqual(tx.test.sessions_revenue, tx.test.revenue - 20000); assert.strictEqual(tx.test.print_copies, 3);
+  assert.strictEqual(tx.print.sessions_revenue, tx.revenue - tx.print.revenue);
+  const old = tx.rows.find((r) => r.order_no === "PB-A-0005"); assert.strictEqual(old.print_copies, 0); assert.strictEqual(old.print_amount, 0);
+  ok("transaksi: rincian cetak (sesi/cetak), TEST dipisah, nilai ngawur dibatasi, booth lama = 0");
 
   // --- perintah ---
   assert.strictEqual((await call(`/api/booths/${id}/commands`, { method: "POST", body: { type: "rm_rf" } })).s, 400); ok("perintah asing ditolak");

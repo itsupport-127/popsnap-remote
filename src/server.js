@@ -172,8 +172,13 @@ app.get("/api/booths/:id/tx", admin, (req, res) => {
   const rows = db.prepare(`SELECT * FROM tx WHERE ${w} ORDER BY COALESCE(paid_at, created_at) DESC, order_no DESC LIMIT ? OFFSET ?`).all(...args, limit, offset)
     .map((r) => ({ ...r, is_test: !!r.is_test }));
   const sum = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN status='paid' AND is_test=0 THEN amount END),0) revenue,
-    COALESCE(SUM(CASE WHEN status='paid' AND is_test=0 THEN 1 END),0) paid FROM tx WHERE ${w}`).get(...args);
-  res.json({ rows, total: sum.n, paid: sum.paid, revenue: sum.revenue });
+    COALESCE(SUM(CASE WHEN status='paid' AND is_test=0 THEN 1 END),0) paid,
+    COALESCE(SUM(CASE WHEN status='paid' AND is_test=0 THEN print_amount END),0) print_revenue, COALESCE(SUM(CASE WHEN status='paid' AND is_test=0 THEN print_copies END),0) print_copies,
+    COALESCE(SUM(CASE WHEN status='paid' AND is_test=1 THEN amount END),0) test_revenue, COALESCE(SUM(CASE WHEN status='paid' AND is_test=1 THEN print_amount END),0) test_print_revenue,
+    COALESCE(SUM(CASE WHEN status='paid' AND is_test=1 THEN print_copies END),0) test_print_copies, COALESCE(SUM(CASE WHEN status='paid' AND is_test=1 THEN 1 END),0) test_paid FROM tx WHERE ${w}`).get(...args);
+  res.json({ rows, total: sum.n, paid: sum.paid, revenue: sum.revenue,
+    print: { revenue: sum.print_revenue, copies: sum.print_copies, sessions_revenue: sum.revenue - sum.print_revenue },
+    test: { count: sum.test_paid, revenue: sum.test_revenue, print_revenue: sum.test_print_revenue, sessions_revenue: sum.test_revenue - sum.test_print_revenue, print_copies: sum.test_print_copies } });
 });
 
 // ---------- perintah ----------
@@ -257,10 +262,11 @@ function expireOld() {
 }
 setInterval(expireOld, 30000).unref();
 
-const upsertTx = db.prepare(`INSERT INTO tx (booth_id, order_no, mode, method, template_name, category, voucher_code, amount, status, is_test, created_at, paid_at, updated_at)
-  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+const upsertTx = db.prepare(`INSERT INTO tx (booth_id, order_no, mode, method, template_name, category, voucher_code, amount, status, is_test, created_at, paid_at, updated_at, print_copies, print_amount)
+  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
   ON CONFLICT(booth_id, order_no) DO UPDATE SET mode=excluded.mode, method=excluded.method, template_name=excluded.template_name, category=excluded.category,
-    voucher_code=excluded.voucher_code, amount=excluded.amount, status=excluded.status, is_test=excluded.is_test, created_at=excluded.created_at, paid_at=excluded.paid_at, updated_at=excluded.updated_at`);
+    voucher_code=excluded.voucher_code, amount=excluded.amount, status=excluded.status, is_test=excluded.is_test, created_at=excluded.created_at, paid_at=excluded.paid_at, updated_at=excluded.updated_at,
+    print_copies=excluded.print_copies, print_amount=excluded.print_amount`);
 const s = (v, n = 80) => (v == null ? null : String(v).slice(0, n));
 
 app.post("/api/agent/hello", agent, (req, res) => {
@@ -272,8 +278,10 @@ app.post("/api/agent/hello", agent, (req, res) => {
     try {
       for (const t of d.tx.slice(0, 200)) {
         if (!t || !t.order_no) continue;
+        const amt = Math.max(0, Math.round(Number(t.amount) || 0));
+        const pc = Math.max(0, Math.min(99, Math.round(Number(t.print_copies) || 0))), pa = pc > 0 ? Math.max(0, Math.min(amt, Math.round(Number(t.print_amount) || 0))) : 0;
         upsertTx.run(b.id, s(t.order_no, 40), s(t.mode, 20), s(t.method, 20), s(t.template_name, 80), s(t.category, 40), s(t.voucher_code, 40),
-          Math.max(0, Math.round(Number(t.amount) || 0)), s(t.status, 20), t.is_test ? 1 : 0, s(t.created_at, 40), s(t.paid_at, 40), s(t.updated_at, 40));
+          amt, s(t.status, 20), t.is_test ? 1 : 0, s(t.created_at, 40), s(t.paid_at, 40), s(t.updated_at, 40), pc, pa);
       }
       db.exec("COMMIT");
     } catch (e) { db.exec("ROLLBACK"); console.error("[tx]", e.message); }

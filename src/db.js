@@ -48,5 +48,7 @@ CREATE INDEX IF NOT EXISTS idx_tx_time ON tx(booth_id, created_at DESC);
 `);
 // kolom "toko" (pengelompokan booth per toko); booth lama tetap tanpa toko
 if (!db.prepare("PRAGMA table_info(booths)").all().some((c) => c.name === "shop")) db.exec("ALTER TABLE booths ADD COLUMN shop TEXT");
+// rincian cetak per transaksi (bagian cetak dari amount); booth lama tidak mengirim = 0
+for (const col of ["print_copies", "print_amount"]) if (!db.prepare("PRAGMA table_info(tx)").all().some((c) => c.name === col)) db.exec(`ALTER TABLE tx ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`);
 
 module.exports = db;
