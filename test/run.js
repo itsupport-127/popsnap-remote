@@ -124,6 +124,9 @@ const ok = (name) => console.log("  ✓ " + name) || n++;
   assert.strictEqual(tx.print.sessions_revenue, tx.revenue - tx.print.revenue);
   const old = tx.rows.find((r) => r.order_no === "PB-A-0005"); assert.strictEqual(old.print_copies, 0); assert.strictEqual(old.print_amount, 0);
   ok("transaksi: rincian cetak (sesi/cetak), TEST dipisah, nilai ngawur dibatasi, booth lama = 0");
+  await A("/api/agent/hello", { method: "POST", body: { ui: {}, tx: [{ order_no: "PB-A-0105", amount: 8000, print_copies: 2, print_amount: 0, status: "paid", created_at: t0, paid_at: t0, updated_at: t0 }] } });
+  const z = (await call(`/api/booths/${id}/tx?status=paid`)).d.rows.find((r) => r.order_no === "PB-A-0105"); assert.strictEqual(z.print_copies, 0); assert.strictEqual(z.print_amount, 0);
+  ok("transaksi: bagian cetak Rp 0 = tanpa rincian cetak");
 
   // --- perintah ---
   assert.strictEqual((await call(`/api/booths/${id}/commands`, { method: "POST", body: { type: "rm_rf" } })).s, 400); ok("perintah asing ditolak");

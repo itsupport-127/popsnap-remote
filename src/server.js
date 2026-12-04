@@ -279,9 +279,9 @@ app.post("/api/agent/hello", agent, (req, res) => {
       for (const t of d.tx.slice(0, 200)) {
         if (!t || !t.order_no) continue;
         const amt = Math.max(0, Math.round(Number(t.amount) || 0));
-        const pc = Math.max(0, Math.min(99, Math.round(Number(t.print_copies) || 0))), pa = pc > 0 ? Math.max(0, Math.min(amt, Math.round(Number(t.print_amount) || 0))) : 0;
+        const pc = Math.max(0, Math.min(99, Math.round(Number(t.print_copies) || 0))), pa0 = pc > 0 ? Math.max(0, Math.min(amt, Math.round(Number(t.print_amount) || 0))) : 0, pa = pa0, pcc = pa0 > 0 ? pc : 0; // bagian cetak Rp 0 (mis. nominal diedit di kasir) = tanpa rincian cetak
         upsertTx.run(b.id, s(t.order_no, 40), s(t.mode, 20), s(t.method, 20), s(t.template_name, 80), s(t.category, 40), s(t.voucher_code, 40),
-          amt, s(t.status, 20), t.is_test ? 1 : 0, s(t.created_at, 40), s(t.paid_at, 40), s(t.updated_at, 40), pc, pa);
+          amt, s(t.status, 20), t.is_test ? 1 : 0, s(t.created_at, 40), s(t.paid_at, 40), s(t.updated_at, 40), pcc, pa);
       }
       db.exec("COMMIT");
     } catch (e) { db.exec("ROLLBACK"); console.error("[tx]", e.message); }
