@@ -319,13 +319,20 @@ for (const s of SECTIONS) for (const g of s.groups) for (const f of g.fields) FI
 
 // ---------- alat (perintah sekali jalan) ----------
 const CAM_PROPS = ["tv", "av", "iso", "wb"];
-const TOOL_TYPES = ["tools.storage", "tools.archive_cleanup", "tools.cleanup_orphans", "camera.status", "camera.exposure.get", "camera.exposure.set", "logs.read", "templates.list", "templates.prices", "test.start", "test.last", "vouchers.create", "vouchers.list", "vouchers.void"];
+const TOOL_TYPES = ["tools.storage", "tools.archive_cleanup", "tools.cleanup_orphans", "camera.status", "camera.exposure.get", "camera.exposure.set", "logs.read", "templates.list", "templates.prices", "test.start", "test.last", "vouchers.create", "vouchers.list", "vouchers.void", "events.list", "events.start", "events.end"];
 
 /** Periksa & rapikan payload perintah alat. Kembali { ok, payload, error }. */
 function validateTool(type, raw) {
   const p = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   switch (type) {
     case "tools.storage": return { ok: true, payload: { fresh: p.fresh === true } };
+    case "events.list":
+    case "events.end": return { ok: true, payload: null };
+    case "events.start": {
+      const name = String(p.name ?? "").replace(/[<>]/g, "").trim().slice(0, 60);
+      if (!name) return { ok: false, error: "Nama event wajib diisi." };
+      return { ok: true, payload: { name, stopVouchers: p.stopVouchers === true } };
+    }
     case "tools.cleanup_orphans":
     case "templates.list":
     case "vouchers.list":

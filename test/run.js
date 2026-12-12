@@ -35,6 +35,10 @@ const ok = (name) => console.log("  ✓ " + name) || n++;
   assert.ok(!spec.validateTool("test.start", { payment: "cash" }).ok && !spec.validateTool("test.start", { photo: "x" }).ok); ok("spec: harga template & uji coba divalidasi");
   // --- spec: voucher dari Remote ---
   assert.ok(["vouchers.create", "vouchers.list", "vouchers.void"].every((t) => spec.TOOL_TYPES.includes(t)));
+  assert.ok(["events.list", "events.start", "events.end"].every((t) => spec.TOOL_TYPES.includes(t)));
+  assert.deepStrictEqual(spec.validateTool("events.start", { name: " Wedding <b>Budi ", stopVouchers: true }).payload, { name: "Wedding bBudi", stopVouchers: true });
+  assert.ok(!spec.validateTool("events.start", { name: "  " }).ok);
+  assert.ok(spec.validateTool("events.end", {}).ok && spec.validateTool("events.list", null).ok);
   assert.deepStrictEqual(spec.validateTool("vouchers.create", {}).payload, { count: 1, note: "" });
   assert.deepStrictEqual(spec.validateTool("vouchers.create", { count: "3", expiryDays: "7", maxUses: 0, note: " Bu Rina " }).payload, { count: 3, note: "Bu Rina", expiryDays: 7, maxUses: 0 });
   for (const bad of [{ count: 0 }, { count: 21 }, { count: "x" }, { expiryDays: -1 }, { expiryDays: 4000 }, { maxUses: 1000 }]) assert.ok(!spec.validateTool("vouchers.create", bad).ok, JSON.stringify(bad));

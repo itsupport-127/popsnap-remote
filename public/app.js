@@ -94,6 +94,7 @@ function infoHtml(b) {
   const i = b.info || {}, items = [];
   if (i.camera) items.push(["Kamera", i.camera]);
   if (i.printer) items.push(["Printer", i.printer]);
+  if (i.event?.name) items.push(["Event berjalan", i.event.name]);
   if (i.paymentMode) items.push(["Mode bayar", i.paymentMode]);
   if (i.pendingSync != null) items.push(["Antrean sinkron kasir", i.pendingSync ? `${i.pendingSync} menunggu` : "kosong"]);
   if (i.uptimeMin != null) items.push(["App hidup", i.uptimeMin >= 60 ? Math.floor(i.uptimeMin / 60) + " jam " + (i.uptimeMin % 60) + " mnt" : i.uptimeMin + " mnt"]);
@@ -390,7 +391,7 @@ async function sendCmd(type, payload, quiet, whenIdle) {
   return r;
 }
 async function loadCmds() { S.cmds = (await api(`/api/booths/${S.booth.id}/commands`)).commands; }
-const CMD = { "templates.list": "Baca daftar template", "templates.prices": "Ubah harga template", "test.start": "Uji coba alur penuh", "test.last": "Baca laporan uji coba", "vouchers.create": "Buat voucher", "vouchers.list": "Baca voucher", "vouchers.void": "Batalkan voucher", lock: "Kunci booth", unlock: "Buka kunci", cancel_session: "Batalkan sesi", reload_ui: "Muat ulang tampilan", "settings.patch": "Ubah pengaturan", ping: "Tes koneksi", "tools.storage": "Cek penyimpanan", "tools.archive_cleanup": "Bersihkan arsip lama", "tools.cleanup_orphans": "Bersihkan file tidak terpakai", "camera.status": "Status kamera", "camera.exposure.get": "Baca setelan kamera", "camera.exposure.set": "Ubah setelan kamera", "logs.read": "Ambil log aplikasi" };
+const CMD = { "templates.list": "Baca daftar template", "templates.prices": "Ubah harga template", "test.start": "Uji coba alur penuh", "test.last": "Baca laporan uji coba", "vouchers.create": "Buat voucher", "vouchers.list": "Baca voucher", "vouchers.void": "Batalkan voucher", "events.list": "Baca event", "events.start": "Mulai event", "events.end": "Akhiri event", lock: "Kunci booth", unlock: "Buka kunci", cancel_session: "Batalkan sesi", reload_ui: "Muat ulang tampilan", "settings.patch": "Ubah pengaturan", ping: "Tes koneksi", "tools.storage": "Cek penyimpanan", "tools.archive_cleanup": "Bersihkan arsip lama", "tools.cleanup_orphans": "Bersihkan file tidak terpakai", "camera.status": "Status kamera", "camera.exposure.get": "Baca setelan kamera", "camera.exposure.set": "Ubah setelan kamera", "logs.read": "Ambil log aplikasi" };
 const STATUS = { pending: ["Menunggu booth", "warn"], sent: ["Diproses", "warn"], done: ["Berhasil", "ok"], error: ["Gagal", "bad"], expired: ["Kedaluwarsa", "bad"] };
 function logHtml() {
   if (!S.cmds.length) return `<div class="card empty">Belum ada perintah.</div>`;
@@ -565,6 +566,7 @@ document.addEventListener("click", async (e) => {
     else if (act === "cancel") { if (confirm("Batalkan sesi yang sedang berjalan di booth ini? Booth kembali ke layar awal.")) await sendCmd("cancel_session"); }
     else if (act === "reload") { if (confirm("Muat ulang tampilan booth? Sesi yang berjalan akan terputus.")) await sendCmd("reload_ui"); }
     else if (act === "ping") await sendCmd("ping");
+    else if (act.startsWith("ev-")) { el.disabled = true; try { await eventAct(act); } finally { el.disabled = false; } }
     else if (act.startsWith("vc-")) { el.disabled = true; try { await voucherAct(act, el); } finally { el.disabled = false; } }
     else if (act.startsWith("pr-")) { el.disabled = true; try { await priceAct(act); } finally { el.disabled = false; } }
     else if (act === "test-start" || act === "test-last") await testAct(act);
@@ -622,7 +624,7 @@ const debTx = debounce(() => renderTx(true), 350);
 
 
 // ----- Harga template + Uji coba alur penuh -----
-const PT = { v: { count: "1", days: "", uses: "", note: "" }, vlist: null, vnew: null, rows: null, edit: {}, sel: new Set(), q: "", opt: { payment: "skip", photo: "ask", gallery: false, print: false }, busy: false };
+const PT = { ev: null, evNew: { name: "", stop: false }, v: { count: "1", days: "", uses: "", note: "" }, vlist: null, vnew: null, rows: null, edit: {}, sel: new Set(), q: "", opt: { payment: "skip", photo: "ask", gallery: false, print: false }, busy: false };
 const STEP_ICON = { ok: "✅", fail: "❌", skip: "⏭️", info: "ℹ️" };
 const RUN_STATUS = { passed: "Lulus semua", failed: "Ada langkah yang gagal", stopped: "Dihentikan", expired: "Waktu habis", replaced: "Diganti uji baru", running: "Sedang berjalan" };
 function priceRowsHtml() {
@@ -662,7 +664,7 @@ function priceTestHtml(b) {
     <label class="small" style="display:block;margin:2px 0"><input type="checkbox" data-topt="gallery" ${o.gallery ? "checked" : ""}> Unggah ke galeri online (nomor transaksi UJICOBA-…)</label>
     <p class="mut small">Hanya jalan kalau layar kiosk terbuka dan tidak ada tamu. Tombol "Hentikan uji" ada di pita oranye layar booth.</p>
     <div class="ctl"><button class="btn dark" data-act="test-start" ${PT.busy ? "disabled" : ""}>Mulai uji coba di booth</button><button class="btn" data-act="test-last">Baca laporan terakhir</button></div>
-    <div id="trep" style="margin-top:10px">${testReportHtml()}</div></div></section>${voucherCardHtml()}`;
+    <div id="trep" style="margin-top:10px">${testReportHtml()}</div></div></section>${eventCardHtml()}${voucherCardHtml()}`;
 }
 function prNum() { const v = Number(String(document.getElementById("prv")?.value || "").replace(/[^\d.]/g, "")); return Number.isFinite(v) && v >= 0 ? v : null; }
 function prApply(fn) {
@@ -688,6 +690,38 @@ async function priceAct(act) {
   else if (act === "pr-set") { const n = prNum(); if (n == null) return toast("Isi nilai harga.", "bad"); return prApply(() => n); }
   else if (act === "pr-rp-up" || act === "pr-rp-down") { const n = prNum(); if (n == null) return toast("Isi nilai Rp.", "bad"); return prApply((c) => c + (act === "pr-rp-up" ? n : -n)); }
   else if (act === "pr-pct-up" || act === "pr-pct-down") { const n = prNum(); if (n == null) return toast("Isi nilai persen.", "bad"); return prApply((c) => Math.round((c * (1 + (act === "pr-pct-up" ? n : -n) / 100)) / 500) * 500); }
+  if (S.tab === "harga") renderTab();
+}
+// ---------- Event (satu booth = satu event berjalan) ----------
+const utc = (t) => (t ? String(t).replace(" ", "T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(String(t)) ? "" : "Z") : "");
+function eventCardHtml() {
+  const E = PT.ev, cur = E?.current;
+  const stat = (e) => `${e.sessions || 0} sesi · ${e.transactions || 0} transaksi · ${rp(e.revenue || 0)} · ${e.prints || 0} cetak`;
+  const past = (E?.past || []).map((e) => `<tr><td>${esc(e.name)}</td><td class="small">${fmtDT(utc(e.started_at))}<div class="mut">${e.ended_at ? "s/d " + fmtDT(utc(e.ended_at)) : ""}</div></td><td class="small">${esc(stat(e))}</td></tr>`).join("");
+  return `<section class="card" style="margin-top:14px"><div class="ch"><h2>Event</h2><p>Satu booth = satu event berjalan. Sesi, transaksi, voucher, dan batas cetak "per event" mengikuti event ini. Mulai event baru otomatis mengakhiri yang lama.</p></div><div class="pad">
+    ${!E ? `<p class="mut small">Klik "Muat event" untuk melihat event di booth ini.</p>` : cur ? `<div class="banner ok"><b>${esc(cur.name)}</b> <span class="small">sejak ${fmtDT(utc(cur.started_at))}</span><div class="small">${esc(stat(cur))}</div></div>` : `<p class="mut small">Tidak ada event berjalan.</p>`}
+    <div class="ctl" style="flex-wrap:wrap;margin-top:8px">
+      <label class="small">Nama event baru <input type="text" data-ef="name" value="${esc(PT.evNew.name)}" maxlength="60" placeholder="mis. Wedding Budi & Sari" style="width:240px"></label>
+      <label class="small"><input type="checkbox" data-ef="stop" ${PT.evNew.stop ? "checked" : ""}> Hentikan voucher dari event sebelumnya</label>
+      <button class="btn dark" data-act="ev-start">Mulai event</button>
+      <button class="btn" data-act="ev-end" ${cur ? "" : "disabled"}>Akhiri event</button>
+      <button class="btn" data-act="ev-load">Muat event</button>
+    </div>
+    <p class="mut small">Voucher dari kasir/POS tidak pernah dihentikan. Perintah dikerjakan booth saat online.</p>
+    ${past ? `<div class="scroll" style="margin-top:8px"><table><thead><tr><th>Event</th><th>Waktu</th><th>Ringkasan</th></tr></thead><tbody>${past}</tbody></table></div>` : ""}</div></section>`;
+}
+async function eventAct(act) {
+  if (act === "ev-start") {
+    const name = PT.evNew.name.trim();
+    if (!name) return toast("Isi nama event.", "bad");
+    if (!confirm(`Mulai event "${name}" di booth ini?${PT.ev?.current ? `\nEvent "${PT.ev.current.name}" otomatis diakhiri.` : ""}`)) return;
+    const c = await runTool("events.start", { name, stopVouchers: PT.evNew.stop }, "Mulai event");
+    if (c?.status === "done") { PT.ev = c.result?.data || PT.ev; PT.evNew.name = ""; }
+  } else if (act === "ev-end") {
+    if (!confirm(`Akhiri event "${PT.ev?.current?.name || ""}"?`)) return;
+    const c = await runTool("events.end", null, "Akhiri event");
+    if (c?.status === "done") PT.ev = c.result?.data || PT.ev;
+  } else { const c = await runTool("events.list", null, "Baca event"); if (c?.status === "done") PT.ev = c.result?.data || null; }
   if (S.tab === "harga") renderTab();
 }
 function voucherCardHtml() {
@@ -740,12 +774,14 @@ async function testAct(act) {
 document.addEventListener("input", (e) => {
   const el = e.target;
   if (el.dataset?.vf) PT.v[el.dataset.vf] = el.value;
+  else if (el.dataset?.ef === "name") PT.evNew.name = el.value;
   else if (el.dataset?.tprice) { const v = el.value.replace(/[^\d]/g, ""); if (v === "") delete PT.edit[el.dataset.tprice]; else PT.edit[el.dataset.tprice] = v; const b = document.querySelector('[data-act="pr-save"]'); if (b) { const n = Object.keys(PT.edit).length; b.disabled = !n; b.textContent = `Simpan ${n} perubahan ke booth`; } }
   else if (el.id === "prq") { PT.q = el.value; const t = document.getElementById("prtable"); if (t) t.innerHTML = priceRowsHtml(); }
 });
 document.addEventListener("change", (e) => {
   const el = e.target;
-  if (el.dataset?.tsel) { if (el.checked) PT.sel.add(el.dataset.tsel); else PT.sel.delete(el.dataset.tsel); }
+  if (el.dataset?.ef === "stop") PT.evNew.stop = el.checked;
+  else if (el.dataset?.tsel) { if (el.checked) PT.sel.add(el.dataset.tsel); else PT.sel.delete(el.dataset.tsel); }
   else if (el.dataset?.topt) PT.opt[el.dataset.topt] = el.type === "checkbox" ? el.checked : el.value;
 });
 
