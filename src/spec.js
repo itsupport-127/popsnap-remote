@@ -160,7 +160,7 @@ const SECTIONS = [
       E("camera.orientation", "Orientasi kamera", [["auto", "Otomatis (ikut gambar kamera)"], ["landscape", "Landscape (melebar)"], ["portrait", "Portrait (tegak)"]]),
       B("camera.autoTrigger", "Jepret otomatis saat hitung mundur selesai"),
       I("camera.resolution", "Resolusi webcam (0 = frame rate tinggi 640×480 … 3 = kualitas tertinggi 4K)", 0, 3),
-      E("camera.dslr.driver", "Penghubung DSLR", [["digicam", "digiCamControl"], ["canon", "Canon SDK (EDSDK)"], ["nikon", "Nikon SDK"], ["sony", "Sony SDK (Camera Remote)"]], { when: "camera.mode", whenValue: "dslr" }),
+      E("camera.dslr.driver", "Penghubung DSLR", [["auto", "Otomatis (deteksi kamera)"], ["digicam", "digiCamControl"], ["canon", "Canon SDK (EDSDK)"], ["nikon", "Nikon SDK"], ["sony", "Sony SDK (Camera Remote)"]], { when: "camera.mode", whenValue: "dslr" }),
     ] },
     { id: "liveview", title: "Live view", fields: [
       B("camera.liveView.enabled", "Tampilkan video pratinjau saat hitung mundur"),

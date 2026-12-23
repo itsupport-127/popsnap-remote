@@ -96,6 +96,12 @@ function infoHtml(b) {
   if (i.printer) items.push(["Printer", i.printer]);
   if (i.event?.name) items.push(["Event berjalan", i.event.name]);
   if (i.printQueue && i.printQueue.pending > 0) items.push(["Antrean cetak", i.printQueue.pending + " lembar sedang dikirim ke printer"]);
+  if (i.sessionHealth && (i.sessionHealth.unfinished > 0 || i.sessionHealth.incomplete > 0)) {
+    const sh = i.sessionHealth, parts = [];
+    if (sh.unfinished > 0) parts.push(`${sh.unfinished} sesi belum selesai`);
+    if (sh.incomplete > 0) parts.push(`${sh.incomplete} hasil kurang lengkap`);
+    items.push(["⚠ Perlu dilengkapi", parts.join(", ") + " (foto aman; buka Admin booth > Alat > Sesi belum selesai)"]);
+  }
   if (i.paymentMode) items.push(["Mode bayar", i.paymentMode]);
   if (i.pendingSync != null) items.push(["Antrean sinkron kasir", i.pendingSync ? `${i.pendingSync} menunggu` : "kosong"]);
   if (i.uptimeMin != null) items.push(["App hidup", i.uptimeMin >= 60 ? Math.floor(i.uptimeMin / 60) + " jam " + (i.uptimeMin % 60) + " mnt" : i.uptimeMin + " mnt"]);
